@@ -878,12 +878,12 @@ static doinline void passreg Codebook6or8(u16 (&codes)[8*1], bool bw) ccr_restri
       codes[7 + i] = (u16)255 << prc;
     }
     else {
-      cd = (6 * c + 1 * d); codes[2 + i] = (u16)((((cd * 0x2493) >> 16) + cd) >> 3);
-      cd = (5 * c + 2 * d); codes[3 + i] = (u16)((((cd * 0x2493) >> 16) + cd) >> 3);
-      cd = (4 * c + 3 * d); codes[4 + i] = (u16)((((cd * 0x2493) >> 16) + cd) >> 3);
-      cd = (3 * c + 4 * d); codes[5 + i] = (u16)((((cd * 0x2493) >> 16) + cd) >> 3);
-      cd = (2 * c + 5 * d); codes[6 + i] = (u16)((((cd * 0x2493) >> 16) + cd) >> 3);
-      cd = (1 * c + 6 * d); codes[7 + i] = (u16)((((cd * 0x2493) >> 16) + cd) >> 3);
+      cd = (6 * c + 1 * d); codes[2 + i] = (u16)(cd / 7);
+      cd = (5 * c + 2 * d); codes[3 + i] = (u16)(cd / 7);
+      cd = (4 * c + 3 * d); codes[4 + i] = (u16)(cd / 7);
+      cd = (3 * c + 4 * d); codes[5 + i] = (u16)(cd / 7);
+      cd = (2 * c + 5 * d); codes[6 + i] = (u16)(cd / 7);
+      cd = (1 * c + 6 * d); codes[7 + i] = (u16)(cd / 7);
     }
   }
 }
@@ -898,10 +898,10 @@ static doinline void passreg Codebook6or8(s16 (&codes)[8*1], bool bw) ccr_restri
     int cd;
     
     if (bw) {
-      cd = (4 * c + 1 * d); codes[2 + i] = (s16)((cd * 0x3334) >> 16) + (cd < 0);
-      cd = (3 * c + 2 * d); codes[3 + i] = (s16)((cd * 0x3334) >> 16) + (cd < 0);
-      cd = (2 * c + 3 * d); codes[4 + i] = (s16)((cd * 0x3334) >> 16) + (cd < 0);
-      cd = (1 * c + 4 * d); codes[5 + i] = (s16)((cd * 0x3334) >> 16) + (cd < 0);
+      cd = (4 * c + 1 * d); codes[2 + i] = (s16)(cd / 5);
+      cd = (3 * c + 2 * d); codes[3 + i] = (s16)(cd / 5);
+      cd = (2 * c + 3 * d); codes[4 + i] = (s16)(cd / 5);
+      cd = (1 * c + 4 * d); codes[5 + i] = (s16)(cd / 5);
 
       // -127 * 2^prc without shifting a negative value (undefined behaviour before C++20)
       codes[6 + i] = (s16)(-127 * (1 << prc));
@@ -915,12 +915,12 @@ static doinline void passreg Codebook6or8(s16 (&codes)[8*1], bool bw) ccr_restri
       assert(s16(codes[7]) ==  127 * (1 << prc));
     }
     else {
-      cd = (6 * c + 1 * d); codes[2 + i] = (s16)((cd * 0x4925) >> 17) + (cd < 0);
-      cd = (5 * c + 2 * d); codes[3 + i] = (s16)((cd * 0x4925) >> 17) + (cd < 0);
-      cd = (4 * c + 3 * d); codes[4 + i] = (s16)((cd * 0x4925) >> 17) + (cd < 0);
-      cd = (3 * c + 4 * d); codes[5 + i] = (s16)((cd * 0x4925) >> 17) + (cd < 0);
-      cd = (2 * c + 5 * d); codes[6 + i] = (s16)((cd * 0x4925) >> 17) + (cd < 0);
-      cd = (1 * c + 6 * d); codes[7 + i] = (s16)((cd * 0x4925) >> 17) + (cd < 0);
+      cd = (6 * c + 1 * d); codes[2 + i] = (s16)(cd / 7);
+      cd = (5 * c + 2 * d); codes[3 + i] = (s16)(cd / 7);
+      cd = (4 * c + 3 * d); codes[4 + i] = (s16)(cd / 7);
+      cd = (3 * c + 4 * d); codes[5 + i] = (s16)(cd / 7);
+      cd = (2 * c + 5 * d); codes[6 + i] = (s16)(cd / 7);
+      cd = (1 * c + 6 * d); codes[7 + i] = (s16)(cd / 7);
   
       assert(s16(codes[2]) == (((s16(6) * s16(codes[0])) + (s16(1) * s16(codes[1]))) / 7));
       assert(s16(codes[3]) == (((s16(5) * s16(codes[0])) + (s16(2) * s16(codes[1]))) / 7));
