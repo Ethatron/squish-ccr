@@ -25,11 +25,16 @@
 
 #ifndef SQUISH_MATH_SSE_H
 #define SQUISH_MATH_SSE_H
-
+// ARM: the SSE intrinsics through sse2neon (https://github.com/DLTcollab/sse2neon)
+#if defined(__ARM_NEON) || defined(_M_ARM64)
+#include <sse2neon.h>
+#else
 #include <xmmintrin.h>
 #if ( SQUISH_USE_SSE > 1 )
 #include <emmintrin.h>
 #endif
+#endif
+
 #if ( SQUISH_USE_SSE >= 3 )
 #include <pmmintrin.h>
 #endif
