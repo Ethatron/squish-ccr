@@ -208,10 +208,22 @@ ColourSet::ColourSet(u8 const* rgba, int mask, int flags)
   m_transparent = m_transparent & !clearAlpha;
 }
 
+namespace
+{
+  // 16 pixels of 16-bit RGBA as normalised floats, for the float path
+  struct Rgba16AsFloat
+  {
+    f23 values[64];
+    explicit Rgba16AsFloat(u16 const* rgba)
+    {
+      for (int i = 0; i < 64; ++i)
+        values[i] = f23(rgba[i]) / 65535.0f;
+    }
+  };
+}
+
 ColourSet::ColourSet(u16 const* rgba, int mask, int flags)
-  : m_count(0)
-  , m_unweighted(true)
-  , m_transparent(false)
+  : ColourSet(Rgba16AsFloat(rgba).values, mask, flags)
 {
 }
 
