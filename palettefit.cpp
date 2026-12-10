@@ -150,9 +150,9 @@ const int *PaletteFit::GetSharedMap(int mode) {
 }
 
 int PaletteFit::GetSharedSkip(int mode) {
-  if (PBcfg[mode].EPB) return skip[1][PBcfg[mode].NS];
-  if (PBcfg[mode].SPB) return skip[0][PBcfg[mode].NS];
-  return NULL;
+  if (PBcfg[mode].EPB) return skip[1][static_cast<int>(PBcfg[mode].NS)];
+  if (PBcfg[mode].SPB) return skip[0][static_cast<int>(PBcfg[mode].NS)];
+  return 0;
 }
 
 int PaletteFit::GetPrecisionBits(int mode) {

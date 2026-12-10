@@ -413,7 +413,13 @@ using namespace ::Concurrency;
 #ifdef __GNUC__
 #define assume
 #define doinline
-#define	passreg		__fastcall
+// __fastcall is an MSVC keyword; GCC and clang spell it as an attribute, which exists only on 32-bit x86
+// (MSVC ignores __fastcall on x64 as well)
+#if defined(__i386__)
+#define	passreg		__attribute__((fastcall))
+#else
+#define	passreg
+#endif
 #else
 #define assume		__assume
 #define doinline	__forceinline

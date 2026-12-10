@@ -25,6 +25,7 @@
    -------------------------------------------------------------------------- */
 
 #include <assert.h>
+#include <string.h>
 #include "colourset.h"
 #include "helpers.h"
 
@@ -409,7 +410,7 @@ bool ColourSet::RemoveBlack(const Vec3 &metric, Scr3 &error)
 	continue;
 
       // maps to black
-      Vec3 colour = m_points[m_remap[i]];
+      Vec3 colour = m_points[static_cast<int>(m_remap[i])];
       /*Vec3 result = q.SnapToLattice(colour);*/
       if (true /*CompareAllEqualTo(result, Vec3(0.0f))*/) {
 	Scr3 len = LengthSquared(metric * colour);
@@ -451,7 +452,7 @@ bool ColourSet::RemoveBlack(const Vec3 &metric, Scr3 &error)
 void ColourSet::RemapIndices(u8 const* source, u8* target) const
 {
   for (int i = 0; i < 16; ++i) {
-    u8 t = 3; t = ((m_remap[i] == -1) ? t : source[m_remap[i]]); target[i] = t;
+    u8 t = 3; t = ((m_remap[i] == -1) ? t : source[static_cast<int>(m_remap[i])]); target[i] = t;
   }
 }
 #endif

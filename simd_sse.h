@@ -33,6 +33,7 @@
 #endif
 #if ( SQUISH_USE_SSE >= 3 )
 #include <pmmintrin.h>
+#include <tmmintrin.h>	// SSSE3: _mm_hadd_epi32 and others used at this level
 #endif
 #if ( SQUISH_USE_SSE >= 4 )
 #include <smmintrin.h>
