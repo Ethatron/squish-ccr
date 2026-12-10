@@ -668,6 +668,7 @@ static void CompressAlphaBtc3i(dtyp const* rgba, int mask, void* block, int flag
       {
         // create 8bit integer value, do round() with truncate() fudged
         int value = (rgba[4 * i + 3] + ((min < 0) && (rgba[4 * i + 3] < 0) ? -fudge : fudge)) >> compress;
+        value = value < min ? min : (value > max ? max : value);  // saturate: '>>' already floors negatives
         
         if (value < min7)
           min7 = value;
@@ -694,6 +695,7 @@ static void CompressAlphaBtc3i(dtyp const* rgba, int mask, void* block, int flag
       {
         // create 8bit integer value, do floor() with truncate() fudged
         int value = (rgba[4 * i + 3] - ((min < 0) && (rgba[4 * i + 3] < 0) ? fudge : 0)) >> compress;
+        value = value < min ? min : (value > max ? max : value);  // saturate: '>>' already floors negatives
     
         if (value < min7)
           min7 = value;
@@ -704,6 +706,7 @@ static void CompressAlphaBtc3i(dtyp const* rgba, int mask, void* block, int flag
       {
         // create 8bit integer value, do ceil() with truncate() fudged
         int value = (rgba[4 * i + 3] + ((min < 0) && (rgba[4 * i + 3] < 0) ? 0 : fudge)) >> compress;
+        value = value < min ? min : (value > max ? max : value);  // saturate: '>>' already floors negatives
     
         if (value > max7)
           max7 = value;
