@@ -1173,10 +1173,10 @@ static void ReadNormalBlock(
   etyp coord1y = bytesy[1];
 
   // compare the values to build the codebook
-  codesx[0] = (ctyp)coord0x << prc;
-  codesx[1] = (ctyp)coord1x << prc;
-  codesy[0] = (ctyp)coord0y << prc;
-  codesy[1] = (ctyp)coord1y << prc;
+  codesx[0] = (ctyp)(coord0x * (1 << prc));
+  codesx[1] = (ctyp)(coord1x * (1 << prc));
+  codesy[0] = (ctyp)(coord0y * (1 << prc));
+  codesy[1] = (ctyp)(coord1y * (1 << prc));
 
   // use 5-coord or 7-coord  codebook
   Codebook6or8<prc>(codesx, coord0x <= coord1x);

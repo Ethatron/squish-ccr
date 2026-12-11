@@ -26,6 +26,7 @@
    -------------------------------------------------------------------------- */
 
 #include <assert.h>
+#include <stdio.h>
 
 #include "paletteclusterfit.h"
 #include "paletteset.h"

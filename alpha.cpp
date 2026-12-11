@@ -668,6 +668,7 @@ static void CompressAlphaBtc3i(dtyp const* rgba, int mask, void* block, int flag
       {
         // create 8bit integer value, do round() with truncate() fudged
         int value = (rgba[4 * i + 3] + ((min < 0) && (rgba[4 * i + 3] < 0) ? -fudge : fudge)) >> compress;
+        value = value < min ? min : (value > max ? max : value);  // saturate: '>>' already floors negatives
         
         if (value < min7)
           min7 = value;
@@ -694,6 +695,7 @@ static void CompressAlphaBtc3i(dtyp const* rgba, int mask, void* block, int flag
       {
         // create 8bit integer value, do floor() with truncate() fudged
         int value = (rgba[4 * i + 3] - ((min < 0) && (rgba[4 * i + 3] < 0) ? fudge : 0)) >> compress;
+        value = value < min ? min : (value > max ? max : value);  // saturate: '>>' already floors negatives
     
         if (value < min7)
           min7 = value;
@@ -704,6 +706,7 @@ static void CompressAlphaBtc3i(dtyp const* rgba, int mask, void* block, int flag
       {
         // create 8bit integer value, do ceil() with truncate() fudged
         int value = (rgba[4 * i + 3] + ((min < 0) && (rgba[4 * i + 3] < 0) ? 0 : fudge)) >> compress;
+        value = value < min ? min : (value > max ? max : value);  // saturate: '>>' already floors negatives
     
         if (value > max7)
           max7 = value;
@@ -932,8 +935,8 @@ static void ReadAlphaBlock(
   etyp alpha1 = bytes[1];
 
   // compare the values to build the codebook
-  codes[0] = (ctyp)alpha0 << prc;
-  codes[1] = (ctyp)alpha1 << prc;
+  codes[0] = (ctyp)(alpha0 * (1 << prc));
+  codes[1] = (ctyp)(alpha1 * (1 << prc));
 
   // use 5-alpha or 7-alpha codebook
   Codebook6or8<prc>(codes, alpha0 <= alpha1);

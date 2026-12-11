@@ -27,12 +27,18 @@
 #ifndef SQUISH_SIMD_SSE_H
 #define SQUISH_SIMD_SSE_H
 
+// ARM: the SSE intrinsics through sse2neon (https://github.com/DLTcollab/sse2neon)
+#if defined(__ARM_NEON) || defined(_M_ARM64)
+#include <sse2neon.h>
+#else
 #include <xmmintrin.h>
 #if ( SQUISH_USE_SSE > 1 )
 #include <emmintrin.h>
 #endif
+#endif
 #if ( SQUISH_USE_SSE >= 3 )
 #include <pmmintrin.h>
+#include <tmmintrin.h>	// SSSE3: _mm_hadd_epi32 and others used at this level
 #endif
 #if ( SQUISH_USE_SSE >= 4 )
 #include <smmintrin.h>
@@ -68,6 +74,12 @@
 #define _mm_shuffle_epi16(r,s)	_mm_shufflelo_epi16( _mm_shufflehi_epi16( res, s ), s )
 
 namespace squish {
+
+class Col3;
+class Col4;
+class Col8;
+class Vec3;
+class Vec4;
 
 #define COL4_CONST( X ) Col4( X )
 
@@ -263,7 +275,7 @@ public:
 	Col3& operator/=( short v )
 	{
 		__m128
-			
+
 		fp = _mm_cvtepi32_ps(m_v);
 		fp = _mm_div_ps(fp, _mm_set1_ps(v));
 		m_v = _mm_cvttps_epi32(fp);
@@ -351,64 +363,18 @@ public:
 
 	template<const int n>
 	friend Col3 ShiftLeft( Arg a );
-	template<const int n>
-	friend Col3 ShiftLeft( Arg a )
-	{
-		if ((n) <= 0)
-			return Col3( a.m_v );
-		if ((n) <= 7)
-			return Col3( _mm_slli_epi32( a.m_v, (n) & 7 ) );
-		if ((n) & 7)
-			return Col3( _mm_slli_epi32( _mm_slli_si128( a.m_v, (n) >> 3 ), (n) & 7 ) );
-
-			return Col3( _mm_slli_si128( a.m_v, (n) >> 3 ) );
-	}
 
 	template<const int n>
 	friend Col3 ShiftRight( Arg a );
-	template<const int n>
-	friend Col3 ShiftRight( Arg a )
-	{
-		if ((n) <= 0)
-			return Col3( a.m_v );
-		if ((n) <= 7)
-			return Col3( _mm_srli_epi32( a.m_v, (n) & 7 ) );
-		if ((n) & 7)
-			return Col3( _mm_srli_epi32( _mm_srli_si128( a.m_v, (n) >> 3 ), (n) & 7 ) );
-
-			return Col3( _mm_srli_si128( a.m_v, (n) >> 3 ) );
-	}
 
 	template<const int n>
 	friend Col3 ShiftRightHalf( Arg a );
-	template<const int n>
-	friend Col3 ShiftRightHalf( Arg a )
-	{
-		return Col3( (n) > 0 ? _mm_srli_epi64( a.m_v, (n) ) : a.m_v );
-	}
-
-	friend Col3 ShiftRightHalf( Arg a, const int n )
-	{
-		return Col3( _mm_srl_epi64( a.m_v, _mm_cvtsi32_si128( n ) ) );
-	}
-
-	friend Col3 ShiftRightHalf( Arg a, Arg b )
-	{
-		return Col3( _mm_srl_epi64( a.m_v, b.m_v ) );
-	}
+	friend Col3 ShiftRightHalf( Arg a, const int n );
+	friend Col3 ShiftRightHalf( Arg a, Arg b );
 
 	template<const int n>
 	friend Col3 ShiftLeftHalf( Arg a );
-	template<const int n>
-	friend Col3 ShiftLeftHalf( Arg a )
-	{
-		return Col3( (n) > 0 ? _mm_slli_epi64( a.m_v, (n) ) : a.m_v );
-	}
-
-	friend Col3 ShiftLeftHalf( Arg a, const int n )
-	{
-		return Col3( _mm_sll_epi64( a.m_v, _mm_cvtsi32_si128( n ) ) );
-	}
+	friend Col3 ShiftLeftHalf( Arg a, const int n );
 
 	template<const int r, const int g, const int b>
 	friend Col3 ShiftLeftLo( Arg v )
@@ -422,140 +388,24 @@ public:
 
 	template<const int n, const int p>
 	friend Col3 MaskBits( Arg a );
-	template<const int n, const int p>
-	friend Col3 MaskBits( Arg a )
-	{
-		if ((p + n) <= 0)
-			return Col3(0);
-		if ((p + n) >= 64)
-			return a;
-
-		// compile time
-		__int64 base = ~(0xFFFFFFFFFFFFFFFFULL << (     (p + n) & 63));
-	//	__int64 base =  (0xFFFFFFFFFFFFFFFFULL >> (64 - (p + n) & 63));
-		__m128i mask = _mm_setr_epi32(
-		  (int)(base >>  0),
-		  (int)(base >> 32), 0, 0
-		);
-
-		return Col3( _mm_and_si128( a.m_v, mask ) );
-	}
-
-	friend Col3 MaskBits( Arg a, const int n, const int p )
-	{
-		const int val = 64 - (p + n);
-
-		__m128i shift = _mm_max_epi16( _mm_cvtsi32_si128( val ), _mm_set1_epi32( 0 ) );
-		__m128i mask = _mm_setr_epi32(
-		  0xFFFFFFFF,
-		  0xFFFFFFFF, 0, 0
-		);
-
-		mask = _mm_srl_epi64( mask, shift );
-
-		// (0xFFFFFFFFFFFFFFFFULL >> (64 - (p + n) & 63))
-		return Col3( _mm_and_si128( a.m_v, mask ) );
-	}
+    friend Col3 MaskBits(Arg a, const int n, const int p);
 
 	template<const int n, const int p>
 	friend Col3 CopyBits( Arg left, Arg right );
-	template<const int n, const int p>
-	friend Col3 CopyBits( Arg left, Arg right )
-	{
-		if (!(n))
-			return left;
-		if (!(p))
-			return MaskBits<n, 0>(right);
-		if (((p) + (n)) >= 64)
-			return (left) + ShiftLeftHalf<p>(right);
 
-#if ( SQUISH_USE_XSSE == 4 )
-		return Col3( _mm_inserti_si64( left.m_v, right.m_v, n, p ) );
-#else
-		return MaskBits<p, 0>(left) + MaskBits<n, p>(ShiftLeftHalf<p>(right));
-	//	return               (left) + MaskBits<n, p>(ShiftLeftHalf<p>(right));
-#endif
-	}
-
-	friend Col3 CopyBits( Arg left, Col3 &right, const int n, const int p )
-	{
-#if ( SQUISH_USE_XSSE == 4 )
-		/* ---- ---bl xxxx xxxx */
-		const int val = (p << 8) + (n << 0);
-
-		right.m_v = _mm_unpacklo_epi64( right.m_v, _mm_cvtsi32_si128( val ) );
-		return Col3( _mm_insert_si64( left.m_v, right.m_v ) );
-#else
-		return MaskBits(left, p, 0) + MaskBits(ShiftLeftHalf(right, p), n, p);
-	//	return         (left      ) + MaskBits(ShiftLeftHalf(right, p), n, p);
-#endif
-	}
-
+	friend Col3 CopyBits( Arg left, Col3 &right, const int n, const int p );
 	template<const int n, const int p>
 	friend Col3 ExtrBits( Arg a );
-	template<const int n, const int p>
-	friend Col3 ExtrBits( Arg a )
-	{
-		if (!(n))
-			return Col3(0);
-		if (!(p))
-			return MaskBits<n, 0>(a);
-		if (((n) + (p)) >= 64)
-			return ShiftRightHalf<p>(a);
 
-#if ( SQUISH_USE_XSSE == 4 )
-		return Col3( _mm_extracti_si64( a.m_v, n, p ) );
-#else
-		return MaskBits<n, 0>(ShiftRightHalf<p>(a));
-#endif
-	}
-
-	friend Col3 ExtrBits( Arg a, const int n, const int p )
-	{
-#if ( SQUISH_USE_XSSE == 4 )
-		/* ---- ----- ---- ---bl */
-		const int val = (p << 8) + (n << 0);
-
-		return Col3( _mm_extract_si64( a.m_v, _mm_cvtsi32_si128( val ) ) );
-#else
-		return MaskBits(ShiftRightHalf(a, p), n, 0);
-#endif
-	}
-
+	friend Col3 ExtrBits( Arg a, const int n, const int p );
 	template<const int n, const int p>
 	friend void ExtrBits( Arg left, Col3 &right );
-	template<const int n, const int p>
-	friend void ExtrBits( Arg left, Col3 &right )
-	{
-		right  = ExtrBits<n, p>( left );
-	}
 
 	template<const int n, const int p>
 	friend void ConcBits( Arg left, Col3 &right );
-	template<const int n, const int p>
-	friend void ConcBits( Arg left, Col3 &right )
-	{
-		right  = ShiftLeft<32>( right );
-		if (n > 0)
-			right += ExtrBits<n, p>( left );
-	}
 
 	template<const int n, const int p>
 	friend void ReplBits( Arg left, Col3 &right );
-	template<const int n, const int p>
-	friend void ReplBits( Arg left, Col3 &right )
-	{
-		if (!n)
-			return;
-		if ((n < 0)) {
-			right  = ExtrBits<-n, p>( left );
-			right.m_v = _mm_shuffle_epi32( right.m_v, SQUISH_SSE_SHUF( 0, 0, 0, 3 ) );
-		}
-		else {
-			right  = ExtrBits< n, p>( left );
-			right.m_v = _mm_shuffle_epi32( right.m_v, SQUISH_SSE_SHUF( 0, 0, 0, 0 ) );
-		}
-	}
 
 	friend Col3 Mul16x16u( Arg a, Arg b )
 	{
@@ -652,18 +502,7 @@ public:
 	template<const int f, const int t>
 	friend Col3 Exchange( Arg a );
 	template<const int f, const int t>
-	friend Col3 Exchange( Arg a )
-	{
-		if (f == t)
-			return a;
-
-		return Col3( _mm_shuffle_epi32( a.m_v, SQUISH_SSE_SHUF(
-			(t == 0 ? f : (f == 0 ? t : 0)),
-			(t == 1 ? f : (f == 1 ? t : 1)),
-			(t == 2 ? f : (f == 2 ? t : 2)),
-			(t == 3 ? f : (f == 3 ? t : 3))
-		) ) );
-	}
+	friend Col3 Exchange( Arg a );
 
 	friend Col3 HorizontalAdd( Arg a )
 	{
@@ -751,7 +590,7 @@ public:
 		return HorizontalAdd( a, b );
 #endif
 	}
-	
+
 	friend Col3 HorizontalMaxTiny( Arg a )
 	{
 #if ( SQUISH_USE_SSE >= 4 ) && 0
@@ -867,7 +706,7 @@ public:
 
 	      return Col3( _mm_castps_si128 ( resc ) );
 	}
-	
+
 	friend bool CompareFirstLessThan( Arg left, Arg right )
 	{
 		__m128i bits = _mm_cmplt_epi32( left.m_v, right.m_v );
@@ -937,7 +776,7 @@ public:
 
 		loc = _mm_cvtsi128_si32( r );
 	}
-	
+
 	friend void PackBytes( Arg a, int &loc )
 	{
 		__m128i
@@ -947,7 +786,7 @@ public:
 
 		loc = _mm_cvtsi128_si32( r );
 	}
-	
+
 	friend void PackWords( Arg a, unsigned__int64 &loc )
 	{
 		__m128i
@@ -964,17 +803,17 @@ public:
 //		loc = _mm_cvtsi128_si64( r );
 		_mm_storel_epi64( (__m128i *)&loc, r );
 	}
-	
+
 	friend void PackWords( Arg a, __int64 &loc )
 	{
 		__m128i
-		  
+
 		r = _mm_packs_epi32( a.m_v, a.m_v );
 
 //		loc = _mm_cvtsi128_si64( r );
 		_mm_storel_epi64( (__m128i *)&loc, r );
 	}
-	
+
 	// clamp the output to [0, 1]
 	Col3 Clamp() const {
 		Col3 const one (0xFF);
@@ -1020,17 +859,17 @@ public:
 	{
 		_mm_store_si128( (__m128i *)destination, _mm_unpacklo_epi64( a.m_v, b.m_v ) );
 	}
-	
+
 	friend void StoreUnaligned( Arg a, void *destination )
 	{
 		_mm_storeu_si128( (__m128i *)destination, a.m_v );
 	}
-	
+
 	friend void StoreUnaligned( Arg a, Arg b, void *destination )
 	{
 		_mm_storeu_si128( (__m128i *)destination, _mm_unpacklo_epi64( a.m_v, b.m_v ) );
 	}
-	
+
 	friend void StoreUnaligned( Arg a, u8* loc ) {
 	  PackBytes( a, (unsigned int&) (*((unsigned int *)loc)) ); }
 	friend void StoreUnaligned( Arg a, u16* loc ) {
@@ -1043,9 +882,201 @@ public:
 private:
 	__m128i m_v;
 
-	friend class Col4;
-	friend class Vec3;
+	friend squish::Col4;
+	friend squish::Vec3;
 };
+
+template<const int f, const int t>
+Col3 Exchange( Col3::Arg a )
+{
+    if (f == t)
+        return a;
+
+    return Col3( _mm_shuffle_epi32( a.m_v, SQUISH_SSE_SHUF(
+                                                            (t == 0 ? f : (f == 0 ? t : 0)),
+                                                            (t == 1 ? f : (f == 1 ? t : 1)),
+                                                            (t == 2 ? f : (f == 2 ? t : 2)),
+                                                            (t == 3 ? f : (f == 3 ? t : 3))
+                                                            ) ) );
+}
+
+template<const int n>
+Col3 ShiftRight(Col3::Arg a)
+{
+	if ((n) <= 0)
+		return Col3(a.m_v);
+	if ((n) <= 7)
+		return Col3(_mm_srli_epi32(a.m_v, (n) & 7));
+	if ((n) & 7)
+		return Col3(_mm_srli_epi32(_mm_srli_si128(a.m_v, (n) >> 3), (n) & 7));
+
+	return Col3(_mm_srli_si128(a.m_v, (n) >> 3));
+}
+
+template<const int n>
+Col3 ShiftLeftHalf( Col3::Arg a )
+{
+    return Col3( (n) > 0 ? _mm_slli_epi64( a.m_v, (n) ) : a.m_v );
+}
+
+inline Col3 ShiftLeftHalf( Col3::Arg a, const int n )
+{
+    return Col3( _mm_sll_epi64( a.m_v, _mm_cvtsi32_si128( n ) ) );
+}
+
+template<const int n>
+Col3 ShiftRightHalf( Col3::Arg a )
+{
+    return Col3( (n) > 0 ? _mm_srli_epi64( a.m_v, (n) ) : a.m_v );
+}
+
+inline Col3 ShiftRightHalf( Col3::Arg a, const int n )
+{
+    return Col3( _mm_srl_epi64( a.m_v, _mm_cvtsi32_si128( n ) ) );
+}
+
+inline Col3 ShiftRightHalf( Col3::Arg a, Col3::Arg b )
+{
+    return Col3( _mm_srl_epi64( a.m_v, b.m_v ) );
+}
+
+template<const int n, const int p>
+Col3 MaskBits( Col3::Arg a )
+{
+    if ((p + n) <= 0)
+        return Col3(0);
+    if ((p + n) >= 64)
+        return a;
+
+    // compile time
+    __int64 base = ~(0xFFFFFFFFFFFFFFFFULL << (     (p + n) & 63));
+    //	__int64 base =  (0xFFFFFFFFFFFFFFFFULL >> (64 - (p + n) & 63));
+    __m128i mask = _mm_setr_epi32(
+                                  (int)(base >>  0),
+                                  (int)(base >> 32), 0, 0
+                                  );
+
+    return Col3( _mm_and_si128( a.m_v, mask ) );
+}
+
+inline Col3 MaskBits( Col3::Arg a, const int n, const int p )
+{
+    const int val = 64 - (p + n);
+
+    __m128i shift = _mm_max_epi16( _mm_cvtsi32_si128( val ), _mm_set1_epi32( 0 ) );
+    __m128i mask = _mm_setr_epi32(
+                                  0xFFFFFFFF,
+                                  0xFFFFFFFF, 0, 0
+                                  );
+
+    mask = _mm_srl_epi64( mask, shift );
+
+    // (0xFFFFFFFFFFFFFFFFULL >> (64 - (p + n) & 63))
+    return Col3( _mm_and_si128( a.m_v, mask ) );
+}
+
+template<const int n, const int p>
+Col3 CopyBits( Col3::Arg left, Col3::Arg right )
+{
+    if (!(n))
+        return left;
+    if (!(p))
+        return MaskBits<n, 0>(right);
+    if (((p) + (n)) >= 64)
+        return (left) + ShiftLeftHalf<p>(right);
+
+#if ( SQUISH_USE_XSSE == 4 )
+    return Col3( _mm_inserti_si64( left.m_v, right.m_v, n, p ) );
+#else
+    return MaskBits<p, 0>(left) + MaskBits<n, p>(ShiftLeftHalf<p>(right));
+    //	return               (left) + MaskBits<n, p>(ShiftLeftHalf<p>(right));
+#endif
+}
+
+inline Col3 CopyBits( Col3::Arg left, Col3 &right, const int n, const int p )
+{
+#if ( SQUISH_USE_XSSE == 4 )
+    /* ---- ---bl xxxx xxxx */
+    const int val = (p << 8) + (n << 0);
+
+    right.m_v = _mm_unpacklo_epi64( right.m_v, _mm_cvtsi32_si128( val ) );
+    return Col3( _mm_insert_si64( left.m_v, right.m_v ) );
+#else
+    return MaskBits(left, p, 0) + MaskBits(ShiftLeftHalf(right, p), n, p);
+    //	return         (left      ) + MaskBits(ShiftLeftHalf(right, p), n, p);
+#endif
+}
+
+template<const int n, const int p>
+Col3 ExtrBits( Col3::Arg a )
+{
+    if (!(n))
+        return Col3(0);
+    if (!(p))
+        return MaskBits<n, 0>(a);
+    if (((n) + (p)) >= 64)
+        return ShiftRightHalf<p>(a);
+
+#if ( SQUISH_USE_XSSE == 4 )
+    return Col3( _mm_extracti_si64( a.m_v, n, p ) );
+#else
+    return MaskBits<n, 0>(ShiftRightHalf<p>(a));
+#endif
+}
+
+inline Col3 ExtrBits( Col3::Arg a, const int n, const int p )
+{
+#if ( SQUISH_USE_XSSE == 4 )
+    /* ---- ----- ---- ---bl */
+    const int val = (p << 8) + (n << 0);
+
+    return Col3( _mm_extract_si64( a.m_v, _mm_cvtsi32_si128( val ) ) );
+#else
+    return MaskBits(ShiftRightHalf(a, p), n, 0);
+#endif
+}
+
+template<const int n>
+Col3 ShiftLeft( Col3::Arg a )
+{
+    if ((n) <= 0)
+        return Col3( a.m_v );
+    if ((n) <= 7)
+        return Col3( _mm_slli_epi32( a.m_v, (n) & 7 ) );
+    if ((n) & 7)
+        return Col3( _mm_slli_epi32( _mm_slli_si128( a.m_v, (n) >> 3 ), (n) & 7 ) );
+
+    return Col3( _mm_slli_si128( a.m_v, (n) >> 3 ) );
+}
+
+template<const int n, const int p>
+void ExtrBits( Col3::Arg left, Col3 &right )
+{
+    right  = ExtrBits<n, p>( left );
+}
+
+template<const int n, const int p>
+void ConcBits( Col3::Arg left, Col3 &right )
+{
+    right  = ShiftLeft<32>( right );
+    if (n > 0)
+        right += ExtrBits<n, p>( left );
+}
+
+template<const int n, const int p>
+void ReplBits( Col3::Arg left, Col3 &right )
+{
+    if (!n)
+        return;
+    if ((n < 0)) {
+        right  = ExtrBits<-n, p>( left );
+        right.m_v = _mm_shuffle_epi32( right.m_v, SQUISH_SSE_SHUF( 0, 0, 0, 3 ) );
+    }
+    else {
+        right  = ExtrBits< n, p>( left );
+        right.m_v = _mm_shuffle_epi32( right.m_v, SQUISH_SSE_SHUF( 0, 0, 0, 0 ) );
+    }
+}
 
 class Col4
 {
@@ -1305,317 +1336,56 @@ public:
 
 	template<const int n>
 	friend Col4 FillSign( Arg a );
-	template<const int n>
-	friend Col4 FillSign( Arg a )
-	{
-		return Col4( _mm_srai_epi32( _mm_slli_epi32( a.m_v, n ), n ) );
-	}
 
 	template<const int n>
 	friend Col4 ExtendSign( Arg a );
-	template<const int n>
-	friend Col4 ExtendSign( Arg a )
-	{
-		return Col4( _mm_srai_epi32( a.m_v, n ) );
-	}
-	
+
 	template<const int n>
 	friend Col4 ShiftLeft( Arg a );
-	template<const int n>
-	friend Col4 ShiftLeft( Arg a )
-	{
-		if ((n) <= 0)
-			return Col4( a.m_v );
-		if ((n) <= 7)
-			return Col4( _mm_slli_epi32( a.m_v, (n) & 7 ) );
-		if ((n) & 7)
-			return Col4( _mm_slli_epi32( _mm_slli_si128( a.m_v, (n) >> 3 ), (n) & 7 ) );
-
-			return Col4( _mm_slli_si128( a.m_v, (n) >> 3 ) );
-	}
 
 	template<const int n>
 	friend Col4 ShiftRight( Arg a );
-	template<const int n>
-	friend Col4 ShiftRight( Arg a )
-	{
-		if ((n) <= 0)
-			return Col4( a.m_v );
-		if ((n) <= 7)
-			return Col4( _mm_srli_epi32( a.m_v, (n) & 7 ) );
-		if ((n) & 7)
-			return Col4( _mm_srli_epi32( _mm_srli_si128( a.m_v, (n) >> 3 ), (n) & 7 ) );
-
-			return Col4( _mm_srli_si128( a.m_v, (n) >> 3 ) );
-	}
 
 	template<const int n>
 	friend Col4 ShiftRightHalf( Arg a );
-	template<const int n>
-	friend Col4 ShiftRightHalf( Arg a )
-	{
-		return Col4( (n) > 0 ? _mm_srli_epi64( a.m_v, (n) ) : a.m_v );
-	}
-
-	friend Col4 ShiftRightHalf( Arg a, const int n )
-	{
-		return Col4( _mm_srl_epi64( a.m_v, _mm_cvtsi32_si128( n ) ) );
-	}
-
-	friend Col4 ShiftRightHalf( Arg a, Arg b )
-	{
-		return Col4( _mm_srl_epi64( a.m_v, b.m_v ) );
-	}
+	friend Col4 ShiftRightHalf( Arg a, const int n );
+	friend Col4 ShiftRightHalf( Arg a, Arg b );
 
 	template<const int n>
 	friend Col4 ShiftLeftHalf( Arg a );
-	template<const int n>
-	friend Col4 ShiftLeftHalf( Arg a )
-	{
-		return Col4( (n) > 0 ? _mm_slli_epi64( a.m_v, (n) ) : a.m_v );
-	}
-
-	friend Col4 ShiftLeftHalf( Arg a, const int n )
-	{
-		return Col4( _mm_sll_epi64( a.m_v, _mm_cvtsi32_si128( n ) ) );
-	}
+    friend Col4 ShiftLeftHalf( Arg a, const int n  );
 
 	template<const int r, const int g, const int b, const int a>
 	friend Col4 ShiftLeftLo( Arg v );
-	template<const int r, const int g, const int b, const int a>
-	friend Col4 ShiftLeftLo( Arg v )
-	{
-		// (1 << r, 1 << g, 1 << b, 1 << a);
-		Col4 p2; p2.SetRGBApow2<0>(r, g, b, a);
-
-#if ( SQUISH_USE_SSE >= 4 )
-		return Col4( _mm_mullo_epi32( v.m_v, p2.m_v ) );
-#else
-		return Col4( _mm_mullo_epi16( v.m_v, p2.m_v ) );
-#endif
-	}
 
 	template<const int n, const int p>
 	friend Col4 MaskBits( Arg a );
-	template<const int n, const int p>
-	friend Col4 MaskBits( Arg a )
-	{
-		if (((p) + (n)) <= 0)
-			return Col4(0);
-		if (((p) + (n)) >= 64)
-			return a;
-
-		// compile time
-		__int64 base = ~(0xFFFFFFFFFFFFFFFFULL << (     ((p) + (n)) & 63));
-	//	__int64 base =  (0xFFFFFFFFFFFFFFFFULL >> (64 - ((p) + (n)) & 63));
-		__m128i mask = _mm_setr_epi32(
-		  (int)(base >>  0),
-		  (int)(base >> 32), 0, 0
-		);
-
-		return Col4( _mm_and_si128( a.m_v, mask ) );
-	}
-
-	friend Col4 MaskBits( Arg a, const int n, const int p )
-	{
-		const int val = 64 - ((p) + (n));
-
-		__m128i shift = _mm_max_epi16( _mm_cvtsi32_si128( val ), _mm_set1_epi32( 0 ) );
-		__m128i mask = _mm_setr_epi32(
-		  0xFFFFFFFF,
-		  0xFFFFFFFF, 0, 0
-		);
-
-		mask = _mm_srl_epi64( mask, shift );
-
-		// (0xFFFFFFFFFFFFFFFFULL >> (64 - (p + n) & 63))
-		return Col4( _mm_and_si128( a.m_v, mask ) );
-	}
+    friend Col4 MaskBits( Arg a, const int n, const int p );
 
 	template<const int n, const int p>
 	friend Col4 CopyBits( Arg left, Arg right );
-	template<const int n, const int p>
-	friend Col4 CopyBits( Arg left, Arg right )
-	{
-		if (!(n))
-			return left;
-		if (!(p))
-			return MaskBits<n, 0>(right);
-		if (((p) + (n)) >= 64)
-			return (left) + ShiftLeftHalf<p>(right);
-
-#if ( SQUISH_USE_XSSE == 4 )
-		return Col4( _mm_inserti_si64( left.m_v, right.m_v, n, p ) );
-#else
-		return MaskBits<p, 0>(left) + MaskBits<n, p>(ShiftLeftHalf<p>(right));
-	//	return               (left) + MaskBits<n, p>(ShiftLeftHalf<p>(right));
-#endif
-	}
-
-	friend Col4 CopyBits( Arg left, Col4& right, const int n, const int p )
-	{
-#if ( SQUISH_USE_XSSE == 4 )
-		/* ---- ---bl xxxx xxxx */
-		const int val = (p << 8) + (n << 0);
-
-		right.m_v = _mm_unpacklo_epi64( right.m_v, _mm_cvtsi32_si128( val ) );
-		return Col4( _mm_insert_si64( left.m_v, right.m_v ) );
-#else
-		return MaskBits(left, p, 0) + MaskBits(ShiftLeftHalf(right, p), n, p);
-	//	return         (left      ) + MaskBits(ShiftLeftHalf(right, p), n, p);
-#endif
-	}
+    friend Col4 CopyBits( Arg left, Col4& right, const int n, const int p );
 
 	template<const int n, const int p>
 	friend Col4 KillBits( Arg a );
-	template<const int n, const int p>
-	friend Col4 KillBits( Arg a )
-	{
-		if (!n || (p >= 64))
-			return a;
-		if (!p && (n >= 64))
-			return Col4(0);
-
-		// compile time
-		__int64 base1 =  (0xFFFFFFFFFFFFFFFFULL << (     (p + 0) & 63));
-		__int64 base2 =  (0xFFFFFFFFFFFFFFFFULL >> (64 - (p + n) & 63));
-	//	__int64 base1 = ~(0xFFFFFFFFFFFFFFFFULL >> (64 - (p + 0) & 63));
-	//	__int64 base2 = ~(0xFFFFFFFFFFFFFFFFULL << (64 - (p + n) & 63));
-
-		__m128i mask;
-
-		if ((p + n) >= 64)
-		  base2 = 0xFFFFFFFFFFFFFFFFULL;
-
-		mask = _mm_setr_epi32(
-		  (int)((base1 ^ base2) >>  0),
-		  (int)((base1 ^ base2) >> 32), 0, 0
-		);
-
-		return Col4( _mm_and_si128( a.m_v, mask ) );
-	}
-
-	friend Col4 KillBits( Arg a, const int n, const int p )
-	{
-		const int val1 =      (p + 0);
-		const int val2 = 64 - (p + n);
-
-		__m128i shift1 = _mm_max_epi16( _mm_cvtsi32_si128( val1 ), _mm_set1_epi32( 0 ) );
-		__m128i shift2 = _mm_max_epi16( _mm_cvtsi32_si128( val2 ), _mm_set1_epi32( 0 ) );
-		__m128i mask1 = _mm_setr_epi32(
-		  0xFFFFFFFF,
-		  0xFFFFFFFF, 0, 0
-		);
-		__m128i mask2 = _mm_setr_epi32(
-		  0xFFFFFFFF,
-		  0xFFFFFFFF, 0, 0
-		);
-
-		mask1 = _mm_sll_epi64( mask1, shift1 );
-		mask2 = _mm_srl_epi64( mask2, shift2 );
-
-		return Col4( _mm_and_si128( a.m_v, _mm_xor_si128( mask1, mask2 ) ) );
-	}
+    friend Col4 KillBits( Arg a, const int n, const int p );
 
 	template<const int n, const int p>
 	friend Col4 InjtBits( Arg left, Arg right );
-	template<const int n, const int p>
-	friend Col4 InjtBits( Arg left, Arg right )
-	{
-		if (!n || (p >= 64))
-			return right;
-		if ((p + n) >= 64)
-			return KillBits<n, p>(left) + ShiftLeftHalf<p>(right);
-	//		return               (left) + ShiftLeftHalf<p>(right);
-
-
-#if ( SQUISH_USE_XSSE == 4 )
-		return Col4( _mm_inserti_si64( left.m_v, right.m_v, n, p ) );
-#else
-		return KillBits<n, p>(left) + MaskBits<n, p>(ShiftLeftHalf<p>(right));
-	//	return               (left) + MaskBits<n, p>(ShiftLeftHalf<p>(right));
-#endif
-	}
-
-	friend Col4 InjtBits( Arg left, Col4& right, const int n, const int p )
-	{
-#if ( SQUISH_USE_XSSE == 4 )
-		/* ---- ---bl xxxx xxxx */
-		const int val = (p << 8) + (n << 0);
-
-		right.m_v = _mm_unpacklo_epi64( right.m_v, _mm_cvtsi32_si128( val ) );
-		return Col4( _mm_insert_si64( left.m_v, right.m_v ) );
-#else
-		return KillBits(left, n, p) + MaskBits(ShiftLeftHalf(right, p), n, p);
-	//	return         (left      ) + MaskBits(ShiftLeftHalf(right, p), n, p);
-#endif
-	}
+    friend Col4 InjtBits( Arg left, Col4& right, const int n, const int p );
 
 	template<const int n, const int p>
 	friend Col4 ExtrBits( Arg a );
-	template<const int n, const int p>
-	friend Col4 ExtrBits( Arg a )
-	{
-		if (!n)
-			return Col4(0);
-		if (!p)
-			return MaskBits<n, 0>(a);
-		if ((n + p) >= 64)
-			return ShiftRightHalf<p>(a);
-
-#if ( SQUISH_USE_XSSE == 4 )
-		return Col4( _mm_extracti_si64( a.m_v, n, p ) );
-#else
-		return MaskBits<n, 0>(ShiftRightHalf<p>(a));
-#endif
-	}
-
-	friend Col4 ExtrBits( Arg a, const int n, const int p )
-	{
-#if ( SQUISH_USE_XSSE == 4 )
-		/* ---- ----- ---- ---bl */
-		const int val = (p << 8) + (n << 0);
-
-		return Col4( _mm_extract_si64( a.m_v, _mm_cvtsi32_si128( val ) ) );
-#else
-		return MaskBits(ShiftRightHalf(a, p), n, 0);
-#endif
-	}
+    friend Col4 ExtrBits( Arg a, const int n, const int p );
 
 	template<const int n, const int p>
 	friend void ExtrBits( Arg left, Col4 &right );
-	template<const int n, const int p>
-	friend void ExtrBits( Arg left, Col4 &right )
-	{
-		right  = ExtrBits<n, p>( left );
-	}
 
 	template<const int n, const int p>
 	friend void ConcBits( Arg left, Col4 &right );
-	template<const int n, const int p>
-	friend void ConcBits( Arg left, Col4 &right )
-	{
-		right  = ShiftLeft<32>( right );
-		if (n > 0)
-			right += ExtrBits<n, p>( left );
-	}
 
 	template<const int n, const int p>
 	friend void ReplBits( Arg left, Col4 &right );
-	template<const int n, const int p>
-	friend void ReplBits( Arg left, Col4 &right )
-	{
-		if (!n)
-			return;
-		if ((n < 0)) {
-			right  = ExtrBits<-n, p>( left );
-			right.m_v = _mm_shuffle_epi32( right.m_v, SQUISH_SSE_SHUF( 0, 0, 0, 3 ) );
-		}
-		else {
-			right  = ExtrBits< n, p>( left );
-			right.m_v = _mm_shuffle_epi32( right.m_v, SQUISH_SSE_SHUF( 0, 0, 0, 0 ) );
-		}
-	}
 
 	friend Col4 RevsBits( Col4::Arg v )
 	{
@@ -1679,19 +1449,7 @@ public:
 
 	template<const int f, const int t>
 	friend Col4 Shuffle( Arg a );
-	template<const int f, const int t>
-	friend Col4 Shuffle( Arg a )
-	{
-		if (f == t)
-			return a;
 
-		return Col4( _mm_shuffle_epi32( a.m_v, SQUISH_SSE_SHUF(
-			(t == 0 ? f : 0),
-			(t == 1 ? f : 1),
-			(t == 2 ? f : 2),
-			(t == 3 ? f : 3)
-		) ) );
-	}
 
 	template<const int f, const int t>
 	friend Col4 Exchange( Arg a );
@@ -1888,7 +1646,7 @@ public:
 		return Col4( _mm_max_epi16( left.m_v, right.m_v ) );
 #endif
 	}
-	
+
 	friend Col4 MaxTiny( Arg left, Arg right )
 	{
 		__m128 resa = _mm_castsi128_ps( left.m_v );
@@ -1973,7 +1731,7 @@ public:
 	{
 		return Col4( _mm_cmplt_epi8( left.m_v, right.m_v ) );
 	}
-	
+
 	friend Col4 CompareAllEqualTo_M8( Arg left, Arg right )
 	{
 		return Col4( _mm_cmpeq_epi8( left.m_v, right.m_v ) );
@@ -1996,11 +1754,6 @@ public:
 
 	template<const int value>
 	friend Col4 IsValue( Arg v );
-	template<const int value>
-	friend Col4 IsValue( Arg v )
-	{
-		return Col4( _mm_cmpeq_epi32( v.m_v, _mm_set1_epi32( value ) ) );
-	}
 
 	friend Col4 TransferA( Arg left, Arg right )
 	{
@@ -2014,7 +1767,7 @@ public:
 	{
 		return Col4( _mm_or_si128( left.m_v, _mm_setr_epi32( 0x00, 0x00, 0x00, 0xFF ) ) );
 	}
-	
+
 	friend Col4 CollapseA( Arg r, Arg g, Arg b, Arg a )
 	{
 		return Col4( _mm_packus_epi16(
@@ -2032,7 +1785,7 @@ public:
 
 		loc = _mm_cvtsi128_si32 ( r );
 	}
-	
+
 	friend void PackBytes( Arg a, int &loc )
 	{
 		__m128i
@@ -2042,7 +1795,7 @@ public:
 
 		loc = _mm_cvtsi128_si32 ( r );
 	}
-	
+
 	friend void PackWords( Arg a, unsigned__int64 &loc )
 	{
 		__m128i
@@ -2059,11 +1812,11 @@ public:
 //		loc = _mm_cvtsi128_si64( r );
 		_mm_storel_epi64( (__m128i *)&loc, r );
 	}
-	
+
 	friend void PackWords( Arg a, __int64 &loc )
 	{
 		__m128i
-		  
+
 		r = _mm_packs_epi32( a.m_v, a.m_v );
 
 //		loc = _mm_cvtsi128_si64( r );
@@ -2100,18 +1853,9 @@ public:
 
 		a = Col4( r );
 	}
-	
-	friend void UnpackBytes( Col4 &a, const int &loc )
-	{
-		__m128i
 
-		r = _mm_cvtsi32_si128 ( loc );
-		r = _mm_unpacklo_epi8( r, r );
-		r = _mm_unpacklo_epi16( r, r );
-		
-		a = ExtendSign<24>( Col4( r ) );
-	}
-	
+    friend void UnpackBytes( Col4 &a, const int &loc );
+
 	friend void UnpackWords( Col4 &a, const unsigned__int64 &loc )
 	{
 		__m128i
@@ -2121,17 +1865,9 @@ public:
 
 		a = Col4( r );
 	}
-	
-	friend void UnpackWords( Col4 &a, const __int64 &loc )
-	{
-		__m128i
 
-		r = _mm_loadl_epi64( (__m128i *)&loc );
-		r = _mm_unpacklo_epi16( r, r );
-		
-		a = ExtendSign<16>( Col4( r ) );
-	}
-	
+    friend void UnpackWords( Col4 &a, const __int64 &loc );
+
 	// clamp the output to [0, 1]
 	Col4 Clamp() const {
 		Col4 const one (0xFF);
@@ -2192,24 +1928,34 @@ public:
 	{
 		_mm_storeu_si128( (__m128i *)destination, _mm_unpacklo_epi64( a.m_v, b.m_v ) );
 	}
-	
-	friend void StoreUnaligned( Arg a, u8* loc ) {
-	  PackBytes( a, (unsigned int&) (*((unsigned int *)loc)) ); }
-	friend void StoreUnaligned( Arg a, u16* loc ) {
-	  PackWords( a, (unsigned__int64&) (*((unsigned__int64 *)loc)) ); }
-	friend void StoreUnaligned( Arg a, s8* loc ) {
-	  PackBytes( a, (int&) (*((int *)loc)) ); }
-	friend void StoreUnaligned( Arg a, s16* loc ) {
-	  PackWords( a, (__int64&) (*((__int64 *)loc)) ); }
-	
-	friend void LoadUnaligned( Col4 &a, const u8* loc ) {
-	  UnpackBytes( a, (const unsigned int&) (*((const unsigned int *)loc)) ); }
-	friend void LoadUnaligned( Col4 &a, const u16* loc ) {
-	  UnpackWords( a, (const unsigned__int64&) (*((const unsigned__int64 *)loc)) ); }
-	friend void LoadUnaligned( Col4 &a, const s8* loc ) {
-	  UnpackBytes( a, (const int&) (*((const int *)loc)) ); }
-	friend void LoadUnaligned( Col4 &a, const s16* loc ) {
-	  UnpackWords( a, (const __int64&) (*((const __int64 *)loc)) ); }
+
+	friend void StoreUnaligned( Arg a, u8* loc )
+	{
+		PackBytes( a, (unsigned int&) (*((unsigned int *)loc)) );
+	}
+	friend void StoreUnaligned( Arg a, u16* loc )
+	{
+		PackWords( a, (unsigned__int64&) (*((unsigned__int64 *)loc)) );
+	}
+	friend void StoreUnaligned( Arg a, s8* loc )
+	{
+		PackBytes( a, (int&) (*((int *)loc)) );
+	}
+	friend void StoreUnaligned( Arg a, s16* loc )
+	{
+		PackWords( a, (__int64&) (*((__int64 *)loc)) );
+	}
+
+	friend void LoadUnaligned( Col4 &a, const u8* loc );
+	friend void LoadUnaligned( Col4 &a, const u16* loc );
+	friend void LoadUnaligned( Col4 &a, const s8* loc )
+	{
+	    UnpackBytes( a, (const int&) (*((const int *)loc)) );
+	}
+	friend void LoadUnaligned( Col4 &a, const s16* loc )
+	{
+	    UnpackWords( a, (const __int64&) (*((const __int64 *)loc)) );
+	}
 
 	void SwapRGBA( Col4 &with )
 	{
@@ -2222,9 +1968,346 @@ public:
 private:
 	__m128i m_v;
 
-	friend class Vec4;
-	friend class Col8;
+	friend squish::Vec4;
+	friend squish::Col8;
 };
+
+template<const int n>
+Col4 ExtendSign( Col4::Arg a )
+{
+    return Col4( _mm_srai_epi32( a.m_v, n ) );
+}
+
+inline void UnpackBytes( Col4 &a, const int &loc )
+{
+    __m128i
+
+    r = _mm_cvtsi32_si128 ( loc );
+    r = _mm_unpacklo_epi8( r, r );
+    r = _mm_unpacklo_epi16( r, r );
+
+    a = ExtendSign<24>( Col4( r ) );
+}
+
+inline void UnpackWords( Col4 &a, const __int64 &loc )
+{
+    __m128i
+
+    r = _mm_loadl_epi64( (__m128i *)&loc );
+    r = _mm_unpacklo_epi16( r, r );
+
+    a = ExtendSign<16>( Col4( r ) );
+}
+
+inline void LoadUnaligned( Col4 &a, const u8* loc )
+{
+    UnpackBytes( a, (const unsigned int&) (*((const unsigned int *)loc)) );
+}
+
+inline void LoadUnaligned( Col4 &a, const u16* loc )
+{
+    UnpackWords( a, (const unsigned__int64&) (*((const unsigned__int64 *)loc)) );
+}
+
+template<const int n>
+Col4 ShiftLeft( Col4::Arg a )
+{
+	constexpr int n_shift_3 = (n) >> 3;
+
+    if ((n) <= 0)
+        return Col4( a.m_v );
+    if ((n) <= 7)
+        return Col4( _mm_slli_epi32( a.m_v, (n) & 7 ) );
+    if ((n) & 7)
+        return Col4( _mm_slli_epi32( _mm_slli_si128( a.m_v, n_shift_3 ), (n) & 7 ) );
+
+    return Col4( _mm_slli_si128( a.m_v, n_shift_3 ) );
+}
+
+template<const int n, const int p>
+void ReplBits( Col4::Arg left, Col4 &right )
+{
+    if (!n)
+        return;
+    if ((n < 0)) {
+        right  = ExtrBits<-n, p>( left );
+        right.m_v = _mm_shuffle_epi32( right.m_v, SQUISH_SSE_SHUF( 0, 0, 0, 3 ) );
+    }
+    else {
+        right  = ExtrBits< n, p>( left );
+        right.m_v = _mm_shuffle_epi32( right.m_v, SQUISH_SSE_SHUF( 0, 0, 0, 0 ) );
+    }
+}
+
+template<const int value>
+Col4 IsValue( Col4::Arg v )
+{
+    return Col4( _mm_cmpeq_epi32( v.m_v, _mm_set1_epi32( value ) ) );
+}
+
+template<const int n>
+Col4 ShiftLeftHalf( Col4::Arg a )
+{
+    return Col4( (n) > 0 ? _mm_slli_epi64( a.m_v, (n) ) : a.m_v );
+}
+
+inline Col4 ShiftLeftHalf( Col4::Arg a, const int n )
+{
+    return Col4( _mm_sll_epi64( a.m_v, _mm_cvtsi32_si128( n ) ) );
+}
+
+template<const int n>
+Col4 ShiftRightHalf( Col4::Arg a )
+{
+    return Col4( (n) > 0 ? _mm_srli_epi64( a.m_v, (n) ) : a.m_v );
+}
+
+inline Col4 ShiftRightHalf( Col4::Arg a, const int n )
+{
+    return Col4( _mm_srl_epi64( a.m_v, _mm_cvtsi32_si128( n ) ) );
+}
+
+inline Col4 ShiftRightHalf( Col4::Arg a, Col4::Arg b )
+{
+    return Col4( _mm_srl_epi64( a.m_v, b.m_v ) );
+}
+
+template<const int n>
+Col4 ShiftRight( Col4::Arg a )
+{
+    if ((n) <= 0)
+        return Col4( a.m_v );
+    if ((n) <= 7)
+        return Col4( _mm_srli_epi32( a.m_v, (n) & 7 ) );
+    if ((n) & 7)
+        return Col4( _mm_srli_epi32( _mm_srli_si128( a.m_v, (n) >> 3 ), (n) & 7 ) );
+
+    return Col4( _mm_srli_si128( a.m_v, (n) >> 3 ) );
+}
+
+template<const int f, const int t>
+Col4 Shuffle( Col4::Arg a )
+{
+    if (f == t)
+        return a;
+
+    return Col4( _mm_shuffle_epi32( a.m_v, SQUISH_SSE_SHUF(
+                                                           (t == 0 ? f : 0),
+                                                           (t == 1 ? f : 1),
+                                                           (t == 2 ? f : 2),
+                                                           (t == 3 ? f : 3)
+                                                           ) ) );
+}
+
+template<const int n>
+Col4 FillSign( Col4::Arg a )
+{
+    return Col4( _mm_srai_epi32( _mm_slli_epi32( a.m_v, n ), n ) );
+}
+
+template<const int n, const int p>
+Col4 MaskBits( Col4::Arg a )
+{
+    if (((p) + (n)) <= 0)
+        return Col4(0);
+    if (((p) + (n)) >= 64)
+        return a;
+
+    // compile time
+    __int64 base = ~(0xFFFFFFFFFFFFFFFFULL << (     ((p) + (n)) & 63));
+    //	__int64 base =  (0xFFFFFFFFFFFFFFFFULL >> (64 - ((p) + (n)) & 63));
+    __m128i mask = _mm_setr_epi32(
+                                  (int)(base >>  0),
+                                  (int)(base >> 32), 0, 0
+                                  );
+
+    return Col4( _mm_and_si128( a.m_v, mask ) );
+}
+
+inline Col4 MaskBits( Col4::Arg a, const int n, const int p )
+{
+    const int val = 64 - ((p) + (n));
+
+    __m128i shift = _mm_max_epi16( _mm_cvtsi32_si128( val ), _mm_set1_epi32( 0 ) );
+    __m128i mask = _mm_setr_epi32(
+                                  0xFFFFFFFF,
+                                  0xFFFFFFFF, 0, 0
+                                  );
+
+    mask = _mm_srl_epi64( mask, shift );
+
+    // (0xFFFFFFFFFFFFFFFFULL >> (64 - (p + n) & 63))
+    return Col4( _mm_and_si128( a.m_v, mask ) );
+}
+
+template<const int n, const int p>
+Col4 CopyBits( Col4::Arg left, Col4::Arg right )
+{
+    if (!(n))
+        return left;
+    if (!(p))
+        return MaskBits<n, 0>(right);
+    if (((p) + (n)) >= 64)
+        return (left) + ShiftLeftHalf<p>(right);
+
+#if ( SQUISH_USE_XSSE == 4 )
+    return Col4( _mm_inserti_si64( left.m_v, right.m_v, n, p ) );
+#else
+    return MaskBits<p, 0>(left) + MaskBits<n, p>(ShiftLeftHalf<p>(right));
+    //	return               (left) + MaskBits<n, p>(ShiftLeftHalf<p>(right));
+#endif
+}
+
+inline Col4 CopyBits( Col4::Arg left, Col4& right, const int n, const int p )
+{
+#if ( SQUISH_USE_XSSE == 4 )
+    /* ---- ---bl xxxx xxxx */
+    const int val = (p << 8) + (n << 0);
+
+    right.m_v = _mm_unpacklo_epi64( right.m_v, _mm_cvtsi32_si128( val ) );
+    return Col4( _mm_insert_si64( left.m_v, right.m_v ) );
+#else
+    return MaskBits(left, p, 0) + MaskBits(ShiftLeftHalf(right, p), n, p);
+    //	return         (left      ) + MaskBits(ShiftLeftHalf(right, p), n, p);
+#endif
+}
+
+template<const int r, const int g, const int b, const int a>
+Col4 ShiftLeftLo( Col4::Arg v )
+{
+    // (1 << r, 1 << g, 1 << b, 1 << a);
+    Col4 p2; p2.SetRGBApow2<0>(r, g, b, a);
+
+#if ( SQUISH_USE_SSE >= 4 )
+    return Col4( _mm_mullo_epi32( v.m_v, p2.m_v ) );
+#else
+    return Col4( _mm_mullo_epi16( v.m_v, p2.m_v ) );
+#endif
+}
+
+template<const int n, const int p>
+void ExtrBits( Col4::Arg left, Col4 &right )
+{
+    right  = ExtrBits<n, p>( left );
+}
+
+template<const int n, const int p>
+Col4 ExtrBits( Col4::Arg a )
+{
+    if (!n)
+        return Col4(0);
+    if (!p)
+        return MaskBits<n, 0>(a);
+    if ((n + p) >= 64)
+        return ShiftRightHalf<p>(a);
+
+#if ( SQUISH_USE_XSSE == 4 )
+    return Col4( _mm_extracti_si64( a.m_v, n, p ) );
+#else
+    return MaskBits<n, 0>(ShiftRightHalf<p>(a));
+#endif
+}
+
+inline Col4 ExtrBits( Col4::Arg a, const int n, const int p )
+{
+#if ( SQUISH_USE_XSSE == 4 )
+    /* ---- ----- ---- ---bl */
+    const int val = (p << 8) + (n << 0);
+
+    return Col4( _mm_extract_si64( a.m_v, _mm_cvtsi32_si128( val ) ) );
+#else
+    return MaskBits(ShiftRightHalf(a, p), n, 0);
+#endif
+}
+
+template<const int n, const int p>
+void ConcBits( Col4::Arg left, Col4 &right )
+{
+    right  = ShiftLeft<32>( right );
+    if (n > 0)
+        right += ExtrBits<n, p>( left );
+}
+
+template<const int n, const int p>
+Col4 KillBits( Col4::Arg a )
+{
+    if (!n || (p >= 64))
+        return a;
+    if (!p && (n >= 64))
+        return Col4(0);
+
+    // compile time
+    __int64 base1 =  (0xFFFFFFFFFFFFFFFFULL << (     (p + 0) & 63));
+    __int64 base2 =  (0xFFFFFFFFFFFFFFFFULL >> (64 - (p + n) & 63));
+    //	__int64 base1 = ~(0xFFFFFFFFFFFFFFFFULL >> (64 - (p + 0) & 63));
+    //	__int64 base2 = ~(0xFFFFFFFFFFFFFFFFULL << (64 - (p + n) & 63));
+
+    __m128i mask;
+
+    if ((p + n) >= 64)
+        base2 = 0xFFFFFFFFFFFFFFFFULL;
+
+    mask = _mm_setr_epi32(
+                          (int)((base1 ^ base2) >>  0),
+                          (int)((base1 ^ base2) >> 32), 0, 0
+                          );
+
+    return Col4( _mm_and_si128( a.m_v, mask ) );
+}
+
+inline Col4 KillBits( Col4::Arg a, const int n, const int p )
+{
+    const int val1 =      (p + 0);
+    const int val2 = 64 - (p + n);
+
+    __m128i shift1 = _mm_max_epi16( _mm_cvtsi32_si128( val1 ), _mm_set1_epi32( 0 ) );
+    __m128i shift2 = _mm_max_epi16( _mm_cvtsi32_si128( val2 ), _mm_set1_epi32( 0 ) );
+    __m128i mask1 = _mm_setr_epi32(
+                                   0xFFFFFFFF,
+                                   0xFFFFFFFF, 0, 0
+                                   );
+    __m128i mask2 = _mm_setr_epi32(
+                                   0xFFFFFFFF,
+                                   0xFFFFFFFF, 0, 0
+                                   );
+
+    mask1 = _mm_sll_epi64( mask1, shift1 );
+    mask2 = _mm_srl_epi64( mask2, shift2 );
+
+    return Col4( _mm_and_si128( a.m_v, _mm_xor_si128( mask1, mask2 ) ) );
+}
+
+template<const int n, const int p>
+Col4 InjtBits( Col4::Arg left, Col4::Arg right )
+{
+    if (!n || (p >= 64))
+        return right;
+    if ((p + n) >= 64)
+        return KillBits<n, p>(left) + ShiftLeftHalf<p>(right);
+    //		return               (left) + ShiftLeftHalf<p>(right);
+
+
+#if ( SQUISH_USE_XSSE == 4 )
+    return Col4( _mm_inserti_si64( left.m_v, right.m_v, n, p ) );
+#else
+    return KillBits<n, p>(left) + MaskBits<n, p>(ShiftLeftHalf<p>(right));
+    //	return               (left) + MaskBits<n, p>(ShiftLeftHalf<p>(right));
+#endif
+}
+
+inline Col4 InjtBits( Col4::Arg left, Col4& right, const int n, const int p )
+{
+#if ( SQUISH_USE_XSSE == 4 )
+    /* ---- ---bl xxxx xxxx */
+    const int val = (p << 8) + (n << 0);
+
+    right.m_v = _mm_unpacklo_epi64( right.m_v, _mm_cvtsi32_si128( val ) );
+    return Col4( _mm_insert_si64( left.m_v, right.m_v ) );
+#else
+    return KillBits(left, n, p) + MaskBits(ShiftLeftHalf(right, p), n, p);
+    //	return         (left      ) + MaskBits(ShiftLeftHalf(right, p), n, p);
+#endif
+}
 
 #if	!defined(SQUISH_USE_PRE)
 inline Col3 LengthSquared( Col3::Arg v )
@@ -2291,30 +2374,30 @@ public:
 	{
 		return _mm_extract_epi16( m_v, 0 );
 	}
-	
+
 #pragma warning ( push )
 #pragma warning ( disable : 4100 )
 	friend Col4 LoCol4(Arg v, const unsigned dummy)
 	{
 		return Col4( _mm_unpacklo_epi16( v.m_v, _mm_setzero_si128() ) );
 	}
-	
+
 	friend Col4 HiCol4(Arg v, const unsigned dummy)
 	{
 		return Col4( _mm_unpackhi_epi16( v.m_v, _mm_setzero_si128() ) );
 	}
-	
+
 	friend Col4 LoCol4(Arg v, const signed dummy)
 	{
 		return Col4( _mm_srai_epi32( _mm_unpacklo_epi16( _mm_setzero_si128(), v.m_v ), 16 ) );
 	}
-	
+
 	friend Col4 HiCol4(Arg v, const signed dummy)
 	{
 		return Col4( _mm_srai_epi32( _mm_unpackhi_epi16( _mm_setzero_si128(), v.m_v ), 16 ) );
 	}
 #pragma warning ( pop )
-	
+
 	const u16 &operator[]( int pos ) const
 	{
 		return ((u16 *)&m_v)[pos];
@@ -2331,7 +2414,7 @@ public:
 	{
 		return Col8( _mm_srli_epi16( left.m_v, right ) );
 	}
-	
+
 	friend Col8 operator>>( Arg left, int right )
 	{
 		return Col8( _mm_srai_epi16( left.m_v, right ) );
@@ -2341,7 +2424,7 @@ public:
 	{
 		return Col8( _mm_slli_epi16( left.m_v, right ) );
 	}
-	
+
 	friend Col8 operator<<( Arg left, int right )
 	{
 		return Col8( _mm_slli_epi16( left.m_v, right ) );
@@ -2366,7 +2449,7 @@ public:
 	{
 		return Col8( _mm_mulhi_epu16( left.m_v, _mm_set1_epi16( (unsigned short)right ) ) );
 	}
-	
+
 	friend Col8 operator*( Arg left, int right )
 	{
 		return Col8( _mm_mulhi_epi16( left.m_v, _mm_set1_epi16( (short)right ) ) );
@@ -2374,12 +2457,7 @@ public:
 
 	template<const int n>
 	friend Col8 ExtendSign(Arg a);
-	template<const int n>
-	friend Col8 ExtendSign(Arg a)
-	{
-		return Col8( _mm_srai_epi16( a.m_v, n ) );
-	}
-	
+
 	friend Col8 HorizontalMin(Arg a)
 	{
 		__m128i res = a.m_v;
@@ -2420,17 +2498,13 @@ public:
 
 	template<const int n>
 	friend Col8 ShiftUp(Arg a);
-	template<const int n>
-	friend Col8 ShiftUp(Arg a)
-	{
-		return Col8( _mm_slli_si128( a.m_v, n << 1 ) );
-	}
-	
+
+
 #pragma warning ( push )
 #pragma warning ( disable : 4100 )
 	friend Col4 ExpandUpper(Arg a, const unsigned dummy) {
 		__m128i res = a.m_v;
-		
+
 		res = _mm_unpackhi_epi16( res, _mm_setzero_si128() );
 
 #ifdef _MSV_VER
@@ -2445,7 +2519,7 @@ public:
 
 	friend Col4 RepeatUpper(Arg a, const unsigned dummy) {
 		__m128i res = a.m_v;
-		
+
 		res = _mm_unpackhi_epi16( res, _mm_setzero_si128() );
 		res = _mm_shuffle_epi32( res, SQUISH_SSE_SPLAT(3) );
 
@@ -2458,10 +2532,10 @@ public:
 
 		return Col4( res );
 	}
-	
+
 	friend Col4 InterleaveUpper(Arg a, Arg b, const unsigned dummy) {
 		__m128i res;
-		
+
 		res = _mm_unpackhi_epi16( a.m_v, b.m_v );
 		res = _mm_unpackhi_epi16( res, _mm_setzero_si128() );
 		res = _mm_unpackhi_epi64( res, res );
@@ -2478,7 +2552,7 @@ public:
 
 	friend Col4 ReplicateUpper(Arg a, Arg b, const unsigned dummy) {
 		__m128i res;
-		
+
 		res = _mm_unpackhi_epi16( a.m_v, b.m_v );
 		res = _mm_unpackhi_epi16( res, _mm_setzero_si128() );
 		res = _mm_unpackhi_epi32( res, res );
@@ -2495,7 +2569,7 @@ public:
 
 	friend Col4 ExpandUpper(Arg a, const signed dummy) {
 		__m128i res = a.m_v;
-		
+
 		res = _mm_unpackhi_epi16( res, res );
 		res = _mm_srai_epi32( res, 16 );
 
@@ -2524,10 +2598,10 @@ public:
 
 		return Col4( res );
 	}
-	
+
 	friend Col4 InterleaveUpper(Arg a, Arg b, const signed dummy) {
 		__m128i res;
-		
+
 		res = _mm_unpackhi_epi32( a.m_v, b.m_v );
 		res = _mm_srai_epi32( res, 16 );
 		res = _mm_unpackhi_epi64( res, res );
@@ -2544,11 +2618,11 @@ public:
 
 	friend Col4 ReplicateUpper(Arg a, Arg b, const signed dummy) {
 		__m128i res;
-		
+
 		res = _mm_unpackhi_epi32( a.m_v, b.m_v );
 		res = _mm_srai_epi32( res, 16 );
 		res = _mm_unpackhi_epi32( res, res );
-		
+
 #ifdef _MSV_VER
 		assert(res.m128i_i32[0] == a.m_v.m128i_i16[7]);
 		assert(res.m128i_i32[1] == a.m_v.m128i_i16[7]);
@@ -2559,7 +2633,7 @@ public:
 		return Col4( res );
 	}
 #pragma warning ( pop )
-	
+
 	/*
 	friend Col4 Expand(Arg a, int ia) {
 		__m128i res = _mm_setzero_si128();
@@ -2601,17 +2675,17 @@ public:
 		return Col4( res );
 	}
 	*/
-	
+
 	friend int CompareEqualTo( Arg left, Arg right )
 	{
 		return _mm_movemask_epi8( _mm_cmpeq_epi16( left.m_v, right.m_v ) );
 	}
-	
+
 	friend Col8 CompareAllEqualTo( Arg left, Arg right )
 	{
 		return Col8( _mm_cmpeq_epi16( left.m_v, right.m_v ) );
 	}
-	
+
 	friend Col8 CompareAllLessThan( Arg left, Arg right )
 	{
 		return Col8( _mm_cmplt_epi16( left.m_v, right.m_v ) );
@@ -2620,8 +2694,21 @@ public:
 private:
 	__m128i m_v;
 
-	friend class Vec4;
+	friend squish::Vec4;
 };
+
+template<const int n>
+Col8 ExtendSign(Col8::Arg a)
+{
+	return Col8(_mm_srai_epi16(a.m_v, n));
+}
+
+template<const int n>
+Col8 ShiftUp(Col8::Arg a)
+{
+	constexpr int n_shift_left_1 = n << 1;
+    return Col8( _mm_slli_si128( a.m_v, n_shift_left_1 ) );
+}
 
 #define VEC4_CONST( X ) Vec4( X )
 
@@ -2649,7 +2736,7 @@ public:
 		m_v = _mm_unpacklo_ps(_mm_load_ss(x), _mm_load_ss(y));
 		m_v = _mm_movelh_ps(m_v, _mm_load_ss(z));
 	}
-	
+
 	Vec3( bool x, bool y, bool z ) : m_v( _mm_castsi128_ps( _mm_setr_epi32( x ? ~0 : 0, y ? ~0 : 0, z ? ~0 : 0, 0 ) ) ) {}
 
 	Vec3( float x, float y, float z ) : m_v( _mm_setr_ps( x, y, z, 0.0f ) ) {}
@@ -2662,7 +2749,7 @@ public:
 	void StoreX(float *x) const { _mm_store_ss(x, m_v); }
 	void StoreY(float *y) const { _mm_store_ss(y, _mm_shuffle_ps( m_v, m_v, SQUISH_SSE_SPLAT( 1 ) )); }
 	void StoreZ(float *z) const { _mm_store_ss(z, _mm_movehl_ps( m_v, m_v ) ); }
-	
+
 	float X() const { return ((float *)&m_v)[0]; }
 	float Y() const { return ((float *)&m_v)[1]; }
 	float Z() const { return ((float *)&m_v)[2]; }
@@ -2729,7 +2816,7 @@ public:
 		m_v = _mm_mul_ps( m_v, v.m_v );
 		return *this;
 	}
-	
+
 	Vec3& operator/=( Arg v )
 	{
 		*this *= Reciprocal( v );
@@ -2863,16 +2950,7 @@ public:
 
 	template<const int n>
 	friend Vec3 RotateLeft( Arg a );
-	template<const int n>
-	friend Vec3 RotateLeft( Arg a )
-	{
-		return Vec3( _mm_shuffle_ps( a.m_v , a.m_v , SQUISH_SSE_SHUF(
-			(n + 0) % 3,
-			(n + 1) % 3,
-			(n + 2) % 3,
-			3
-		) ) );
-	}
+
 
 	friend Vec3 HorizontalAdd( Arg a )
 	{
@@ -2974,7 +3052,7 @@ public:
 
 		return Vec3( res );
 	}
-	
+
 	friend Vec3 HorizontalMaxXY( Arg a )
 	{
 		__m128 res = a.m_v;
@@ -2986,7 +3064,7 @@ public:
 
 		return Vec3( res );
 	}
-	
+
 	friend Vec3 HorizontalMinXY( Arg a )
 	{
 		__m128 res = a.m_v;
@@ -3063,37 +3141,6 @@ public:
 
 	template<const bool disarm>
 	friend Vec3 Complement( Arg left );
-	template<const bool disarm>
-	friend Vec3 Complement( Arg left )
-	{
-		__m128 ren, res, rez;
-
-		ren = left.m_v;
-		rez = _mm_set1_ps( 1.0f );
-		res = _mm_mul_ps( left.m_v, left.m_v );
-#if ( SQUISH_USE_SSE >= 3 )
-		res = _mm_hadd_ps( res, res );
-#else
-		res = _mm_add_ps( res, _mm_shuffle_ps( res, res, SQUISH_SSE_SHUF( 1, 0, 1, 0 ) ) );
-#endif
-		if (!disarm) {
-			// correct x² + y² > 1.0f by renormalization
-			if ( _mm_comigt_ss( res, rez ) ) {
-				res = ReciprocalSqrt( Vec3(res) ).m_v;
-				res = _mm_shuffle_ps( res, res, SQUISH_SSE_SHUF( 0, 0, 0, 0 ) );
-
-				ren = _mm_mul_ps( ren, res );
-				res = rez;
-			}
-		}
-		
-		rez = _mm_sub_ps( rez, _mm_min_ps( rez, res ) );
-		rez = _mm_sqrt_ps( rez );
-		res = _mm_movelh_ps( left.m_v, rez );
-
-		// sqrt(1.0f - (x*x + y*y))
-		return Vec3( res );
-	}
 
 	template<const bool disarm>
 	friend Vec3 Complement( Vec3 &left, Vec3 &right );
@@ -3104,20 +3151,20 @@ public:
 			Vec3 len = (left * left) + (right * right);
 			Vec3 adj = ReciprocalSqrt(Max(Vec3(1.0f), len));
 
-			// correct x² + y² > 1.0f by renormalization
+			// correct x? + y? > 1.0f by renormalization
 			left  *= adj;
 			right *= adj;
 
-			// sqrt(1.0f - (x² + y²))
+			// sqrt(1.0f - (x? + y?))
 			return Sqrt(Vec3(1.0f) - Min(Vec3(1.0f), len));
 		}
 		else {
 			Vec3 len = (left * left) + (right * right);
 
-			// disarm x² + y² > 1.0f by letting NaN happen
+			// disarm x? + y? > 1.0f by letting NaN happen
 			// ...
 
-			// sqrt(1.0f - (x² + y²))
+			// sqrt(1.0f - (x? + y?))
 			return Sqrt(Vec3(1.0f) - len);
 		}
 	}
@@ -3168,7 +3215,7 @@ public:
 	{
 		return Vec3( _mm_and_ps( a.m_v, _mm_castsi128_ps( _mm_set1_epi32( 0x7FFFFFFF ) ) ) );
 	}
-	
+
 	friend Vec3 Neg( Arg a )
 	{
 		return Vec3( _mm_or_ps( a.m_v, _mm_castsi128_ps( _mm_set1_epi32( 0x80000000 ) ) ) );
@@ -3192,21 +3239,9 @@ public:
 		return Min(one, Max(zero, *this));
 	}
 
-	template<const bool round>
-	friend Col3 FloatToInt( Arg v );
-	template<const bool round>
-	friend Col3 FloatToInt( Arg v )
-	{
-#if ( SQUISH_USE_SSE == 1 )
-		...
-#else
-		// use SSE2 instructions
-		if (round)
-		      return Col3( _mm_cvtps_epi32( v.m_v ) );
-		else
-		      return Col3( _mm_cvttps_epi32( v.m_v ) );
-#endif
-	}
+    template<const bool round>
+    friend Col3 FloatToInt( Arg v );
+
 
 	friend Vec3 Truncate( Arg v )
 	{
@@ -3296,7 +3331,7 @@ public:
 	{
 		return Vec3( _mm_cmpneq_ps( m_v, _mm_set1_ps( 1.0f ) ) );
 	}
-	
+
 	friend Vec3 TransferZ( Arg left, Arg right )
 	{
 		return Vec3( _mm_shuffle_ps( left.m_v, right.m_v, SQUISH_SSE_SHUF( 0, 1, 2, 3 ) ) );
@@ -3351,8 +3386,68 @@ public:
 private:
 	__m128 m_v;
 
-	friend class Vec4;
+	friend squish::Vec4;
 };
+
+
+template<const bool round>
+Col3 FloatToInt(Vec3::Arg v )
+{
+
+#if ( SQUISH_USE_SSE == 1 )
+        ...
+#else
+        // use SSE2 instructions
+        if (round)
+            return Col3( _mm_cvtps_epi32( v.m_v ) );
+        else
+            return Col3( _mm_cvttps_epi32( v.m_v ) );
+#endif
+
+}
+
+template<const int n>
+Vec3 RotateLeft( Vec3::Arg a )
+{
+    return Vec3( _mm_shuffle_ps( a.m_v , a.m_v , SQUISH_SSE_SHUF(
+                                                                 (n + 0) % 3,
+                                                                 (n + 1) % 3,
+                                                                 (n + 2) % 3,
+                                                                 3
+                                                                 ) ) );
+}
+
+template<const bool disarm>
+Vec3 Complement( Vec3::Arg left )
+{
+    __m128 ren, res, rez;
+
+    ren = left.m_v;
+    rez = _mm_set1_ps( 1.0f );
+    res = _mm_mul_ps( left.m_v, left.m_v );
+#if ( SQUISH_USE_SSE >= 3 )
+    res = _mm_hadd_ps( res, res );
+#else
+    res = _mm_add_ps( res, _mm_shuffle_ps( res, res, SQUISH_SSE_SHUF( 1, 0, 1, 0 ) ) );
+#endif
+    if (!disarm) {
+        // correct x? + y? > 1.0f by renormalization
+        if ( _mm_comigt_ss( res, rez ) ) {
+            res = ReciprocalSqrt( Vec3(res) ).m_v;
+            res = _mm_shuffle_ps( res, res, SQUISH_SSE_SHUF( 0, 0, 0, 0 ) );
+
+            ren = _mm_mul_ps( ren, res );
+            res = rez;
+        }
+    }
+
+    rez = _mm_sub_ps( rez, _mm_min_ps( rez, res ) );
+    rez = _mm_sqrt_ps( rez );
+    res = _mm_movelh_ps( left.m_v, rez );
+
+    // sqrt(1.0f - (x*x + y*y))
+    return Vec3( res );
+}
 
 template<const bool round>
 Col3 FloatToUHalf( Vec3::Arg v );
@@ -3382,7 +3477,7 @@ Col3 FloatToSHalf( Vec3::Arg v )
 	return h;
 }
 
-Vec3 UHalfToFloat( Col3::Arg v )
+inline Vec3 UHalfToFloat( Col3::Arg v )
 {
 	Vec3 f;
 
@@ -3393,7 +3488,7 @@ Vec3 UHalfToFloat( Col3::Arg v )
 	return f;
 }
 
-Vec3 SHalfToFloat( Col3::Arg v )
+inline Vec3 SHalfToFloat( Col3::Arg v )
 {
 	Vec3 f;
 
@@ -3427,7 +3522,7 @@ public:
 		m_v = arg.m_v;
 		return *this;
 	}
-	
+
 	operator Vec3()
 	{
 		return Vec3(m_v);
@@ -3458,21 +3553,21 @@ public:
 		m_v = _mm_load_ss(x);
 		m_v = _mm_shuffle_ps( m_v, m_v, SQUISH_SSE_SPLAT( 0 ) );
 	}
-	
+
 	Vec4( const unsigned short* x ) {
 		__m128i v = _mm_setzero_si128();
 
 		m_v = _mm_cvtepi32_ps( _mm_insert_epi16( v, *x, 0 ) );
 		m_v = _mm_shuffle_ps( m_v, m_v, SQUISH_SSE_SPLAT( 0 ) );
 	}
-	
+
 	Vec4( const signed short* x ) {
 		__m128i v = _mm_setzero_si128();
 
 		m_v = _mm_cvtepi32_ps( _mm_insert_epi16( v, *x, 0 ) );
 		m_v = _mm_shuffle_ps( m_v, m_v, SQUISH_SSE_SPLAT( 0 ) );
 	}
-	
+
 	Vec4( bool x, bool y, bool z, bool w ) : m_v( _mm_castsi128_ps( _mm_setr_epi32( x ? ~0 : 0, y ? ~0 : 0, z ? ~0 : 0, w ? ~0 : 0 ) ) ) {}
 
 	Vec4( int x, int y, int z, int w ) : m_v( _mm_cvtepi32_ps( _mm_setr_epi32( x, y, z, w ) ) ) {}
@@ -3498,23 +3593,17 @@ public:
 	{
 		return Vec3( m_v );
 	}
-	
+
 	int GetM4() const
 	{
 		return _mm_movemask_ps( m_v );
 	}
 
 	template<class dtyp> friend Vec4 LoVec4(Col8 const&v, const dtyp& dummy);
-	template<class dtyp> friend Vec4 LoVec4(Col8 const&v, const dtyp& dummy)
-	{
-		return Vec4( LoCol4( v, dummy ) );
-	}
+
 
 	template<class dtyp> friend Vec4 HiVec4(Col8 const&v, const dtyp& dummy);
-	template<class dtyp> friend Vec4 HiVec4(Col8 const&v, const dtyp& dummy)
-	{
-		return Vec4( HiCol4( v, dummy ) );
-	}
+
 
 	void StoreX(float *x) const { _mm_store_ss(x, m_v); }
 	void StoreY(float *y) const { _mm_store_ss(y, _mm_shuffle_ps( m_v, m_v, SQUISH_SSE_SPLAT( 1 ) )); }
@@ -3619,7 +3708,7 @@ public:
 		m_v = _mm_mul_ps( m_v, v.m_v );
 		return *this;
 	}
-	
+
 	Vec4& operator*=( float v )
 	{
 		m_v = _mm_mul_ps( m_v, Vec4( v ).m_v );
@@ -3631,7 +3720,7 @@ public:
 		*this *= Reciprocal( v );
 		return *this;
 	}
-	
+
 	Vec4& operator/=( float v )
 	{
 		*this *= Reciprocal( Vec4( v ) );
@@ -3732,16 +3821,7 @@ public:
 
 	template<const int a, const int b, const int c, const int d>
 	friend Vec4 Merge( Arg lo, Arg hi );
-	template<const int a, const int b, const int c, const int d>
-	friend Vec4 Merge( Arg lo, Arg hi )
-	{
-		return Vec4( _mm_shuffle_ps( lo.m_v , hi.m_v , SQUISH_SSE_SHUF(
-			a % 4,
-			b % 4,
-			c % 4,
-			d % 4
-		) ) );
-	}
+
 
 	template<const int f, const int t>
 	friend Vec4 Shuffle( Arg a );
@@ -3900,7 +3980,7 @@ public:
 
 		return Vec4( res );
 	}
-	
+
 	friend Vec4 HorizontalMaxXY( Arg a )
 	{
 		__m128 res = a.m_v;
@@ -3912,7 +3992,7 @@ public:
 
 		return Vec4( res );
 	}
-	
+
 	friend Vec4 HorizontalMinXY( Arg a )
 	{
 		__m128 res = a.m_v;
@@ -3965,7 +4045,7 @@ public:
 
 		return rsq;
 	}
-	
+
 	friend Vec4 Normalize( Arg left )
 	{
 		Vec4 sum = HorizontalAdd( Vec4( _mm_mul_ps( left.m_v, left.m_v ) ) );
@@ -3973,7 +4053,7 @@ public:
 
 		return left * rsq;
 	}
-	
+
 	friend Vec4 Normalize( Vec4& x, Vec4& y, Vec4& z )
 	{
 		Vec4 xx = x * x;
@@ -4006,7 +4086,7 @@ public:
 		res = _mm_add_ps( res, _mm_shuffle_ps( res, res, SQUISH_SSE_SHUF( 1, 0, 1, 0 ) ) );
 #endif
 		if (!disarm) {
-			// correct x² + y² > 1.0f by renormalization
+			// correct x? + y? > 1.0f by renormalization
 			if ( _mm_comigt_ss( res, rez ) ) {
 				res = ReciprocalSqrt( Vec4(res) ).m_v;
 				res = _mm_shuffle_ps( res, res, SQUISH_SSE_SHUF( 0, 0, 0, 0 ) );
@@ -4028,7 +4108,7 @@ public:
 			res = _mm_and_ps( res, _mm_castsi128_ps ( _mm_setr_epi32( ~0, ~0, ~0,  0 ) ) );
 		}
 
-		// sqrt(1.0f - (x² + y²))
+		// sqrt(1.0f - (x? + y?))
 		return Vec4( res );
 	}
 
@@ -4041,20 +4121,20 @@ public:
 			Vec4 len = left * left + right * right;
 			Vec4 adj = ReciprocalSqrt(Max(Vec4(1.0f), len));
 
-			// correct x² + y² > 1.0f by renormalization
+			// correct x? + y? > 1.0f by renormalization
 			left  *= adj;
 			right *= adj;
 
-			// sqrt(1.0f - (x² + y²))
+			// sqrt(1.0f - (x? + y?))
 			return Sqrt(Vec4(1.0f) - Min(Vec4(1.0f), len));
 		}
 		else {
 			Vec4 len = (left * left) + (right * right);
 
-			// disarm x² + y² > 1.0f by letting NaN happen
+			// disarm x? + y? > 1.0f by letting NaN happen
 			// ...
 
-			// sqrt(1.0f - (x² + y²))
+			// sqrt(1.0f - (x? + y?))
 			return Sqrt(Vec4(1.0f) - len);
 		}
 	}
@@ -4105,7 +4185,7 @@ public:
 	{
 		return Vec4( _mm_and_ps( a.m_v, _mm_castsi128_ps( _mm_set1_epi32( 0x7FFFFFFF ) ) ) );
 	}
-	
+
 	friend Vec4 Neg( Arg a )
 	{
 		return Vec4( _mm_or_ps( a.m_v, _mm_castsi128_ps( _mm_set1_epi32( 0x80000000 ) ) ) );
@@ -4131,19 +4211,7 @@ public:
 
 	template<const bool round>
 	friend Col4 FloatToInt( Vec4::Arg v );
-	template<const bool round>
-	friend Col4 FloatToInt( Vec4::Arg v )
-	{
-#if ( SQUISH_USE_SSE == 1 )
-		...
-#else
-		// use SSE2 instructions
-		if (round)
-		      return Col4( _mm_cvtps_epi32( v.m_v ) );
-		else
-		      return Col4( _mm_cvttps_epi32( v.m_v ) );
-#endif
-	}
+
 
 	friend Vec4 Truncate( Arg v )
 	{
@@ -4159,7 +4227,7 @@ public:
 
 		// clear out the MMX multimedia state to allow FP calls later
 		_mm_empty();
-		
+
 		return Vec4( truncated );
 #else
 		// use SSE2 instructions
@@ -4188,7 +4256,7 @@ public:
 	{
 		return _mm_movemask_ps( _mm_cmpeq_ps( left.m_v, right.m_v ) );
 	}
-	
+
 	friend int CompareNotEqualTo( Arg left, Arg right )
 	{
 		return _mm_movemask_ps( _mm_cmpneq_ps( left.m_v, right.m_v ) );
@@ -4198,7 +4266,7 @@ public:
 	{
 		return _mm_movemask_ps( _mm_cmplt_ps( left.m_v, right.m_v ) );
 	}
-	
+
 	friend int CompareGreaterThan( Arg left, Arg right )
 	{
 		return _mm_movemask_ps( _mm_cmpgt_ps( left.m_v, right.m_v ) );
@@ -4234,17 +4302,17 @@ public:
 	{
 		return Col4( _mm_cmpeq_epi32( _mm_castps_si128 ( left.m_v ), _mm_castps_si128 ( right.m_v ) ) );
 	}
-	
+
 	friend Col4 CompareAllEqualTo_M8( Arg left, Arg right )
 	{
 		return Col4( _mm_cmpeq_epi8( _mm_castps_si128 ( left.m_v ), _mm_castps_si128 ( right.m_v ) ) );
 	}
-	
+
 	friend int CompareFirstLessThan( Arg left, Arg right )
 	{
 		return _mm_comilt_ss( left.m_v, right.m_v );
 	}
-	
+
 	friend int CompareFirstLessEqualTo( Arg left, Arg right )
 	{
 		return _mm_comile_ss( left.m_v, right.m_v );
@@ -4264,17 +4332,17 @@ public:
 	{
 		return _mm_comieq_ss( left.m_v, right.m_v );
 	}
-	
+
 	friend Vec4 IsGreaterThan( Arg left, Arg right )
 	{
 		return Vec4( _mm_cmpgt_ps( left.m_v, right.m_v ) );
 	}
-	
+
 	friend Vec4 IsGreaterEqual( Arg left, Arg right )
 	{
 		return Vec4( _mm_cmpge_ps( left.m_v, right.m_v ) );
 	}
-	
+
 	friend Vec4 IsNotEqualTo( Arg left, Arg right )
 	{
 		return Vec4( _mm_cmpneq_ps( left.m_v, right.m_v ) );
@@ -4326,7 +4394,7 @@ public:
 	{
 		return Vec4( _mm_and_ps( left.m_v, _mm_castsi128_ps ( _mm_setr_epi32(  0,  0,  0, ~0 ) ) ) );
 	}
-	
+
 	friend Vec4 CollapseW( Arg x, Arg y, Arg z, Arg w )
 	{
 		return Vec4( _mm_unpackhi_ps( _mm_unpackhi_ps( x.m_v, z.m_v ), _mm_unpackhi_ps( y.m_v, w.m_v ) ) );
@@ -4421,6 +4489,41 @@ private:
 };
 
 template<const bool round>
+Col4 FloatToInt( Vec4::Arg v )
+{
+#if ( SQUISH_USE_SSE == 1 )
+    ...
+#else
+    // use SSE2 instructions
+    if (round)
+        return Col4( _mm_cvtps_epi32( v.m_v ) );
+    else
+        return Col4( _mm_cvttps_epi32( v.m_v ) );
+#endif
+}
+
+template<class dtyp> Vec4 LoVec4(Col8 const&v, const dtyp& dummy)
+{
+    return Vec4( LoCol4( v, dummy ) );
+}
+
+template<class dtyp> Vec4 HiVec4(Col8 const&v, const dtyp& dummy)
+{
+    return Vec4( HiCol4( v, dummy ) );
+}
+
+template<const int a, const int b, const int c, const int d>
+Vec4 Merge( Vec4::Arg lo, Vec4::Arg hi )
+{
+    return Vec4( _mm_shuffle_ps( lo.m_v , hi.m_v , SQUISH_SSE_SHUF(
+                                                                   a % 4,
+                                                                   b % 4,
+                                                                   c % 4,
+                                                                   d % 4
+                                                                   ) ) );
+}
+
+template<const bool round>
 Col4 FloatToUHalf( Vec4::Arg v );
 template<const bool round>
 Col4 FloatToUHalf( Vec4::Arg v )
@@ -4450,7 +4553,7 @@ Col4 FloatToSHalf( Vec4::Arg v )
 	return h;
 }
 
-Vec4 UHalfToFloat( Col4::Arg v )
+inline Vec4 UHalfToFloat( Col4::Arg v )
 {
 	Vec4 f;
 
@@ -4462,7 +4565,7 @@ Vec4 UHalfToFloat( Col4::Arg v )
 	return f;
 }
 
-Vec4 SHalfToFloat( Col4::Arg v )
+inline Vec4 SHalfToFloat( Col4::Arg v )
 {
 	Vec4 f;
 

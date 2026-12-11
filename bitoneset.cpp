@@ -371,7 +371,7 @@ BitoneSet::BitoneSet(f23 const* rgba, int mask, int flags)
 void BitoneSet::RemapIndices(u8 const* source, u8* target) const
 {
   for (int i = 0; i < 16; ++i) {
-    u8 t = 3; t = ((m_remap[i] == -1) ? t : source[m_remap[i]]); target[i] = t;
+    u8 t = 3; t = ((m_remap[i] == -1) ? t : source[static_cast<int>(m_remap[i])]); target[i] = t;
   }
 }
 #endif
